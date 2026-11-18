@@ -113,6 +113,13 @@
         server: local
         container: audiobruh
 
+    - ClauderoniSercheroni:
+        icon: mdi-newspaper-variant-outline
+        href: http://192.168.3.54:8595
+        description: "Novità LLM ed emulatori, giudicate per il .108 | LAN e Tailscale"
+        server: local
+        container: clauderonisercheroni
+
     # Pubblicato solo sull'IP Tailscale: il link funziona dai dispositivi del
     # tailnet, non da un device solo-LAN.
     - Secrets UI:
