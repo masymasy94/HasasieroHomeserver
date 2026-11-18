@@ -37,6 +37,7 @@ BIND_PATHS=(
   "${DOCKER_ROOT}/homeserver/nginx-proxy-manager/letsencrypt"
   "${DOCKER_ROOT}/homeserver/env.sops.yaml"   # senza il vault la chiave age non serve
   "$AGE_KEY"
+  "/mnt/hdd/clauderonisercheroni"   # giri di ClauderoniSercheroni (JSON piccoli, scritti in modo atomico: niente stop)
 )
 # Container fermati durante il backup (scrivono nei volumi qui sopra).
 read -r -a STOP_CONTAINERS <<< "${BACKUP_STOP:-solo-dm animehub homeassistant}"
