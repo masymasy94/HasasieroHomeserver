@@ -55,37 +55,6 @@ services:
       # fallisce ma NON manda in OOM l'host. Alza/abbassa qui.
       - /cache/transcodes:size=16g
 
-  # === PLEX ===
-  # Stesse librerie di Jellyfin (il NAS Seagate). Bridge come Jellyfin: la GDM
-  # discovery non funziona ma l'accesso diretto http://192.168.3.54:32400/web si.
-  # Prima visita: reclama il server dalla LAN (nessun PLEX_CLAIM serve in locale).
-  # HW transcode NON configurato: richiede Plex Pass. Per abilitarlo, replica il
-  # blocco runtime/devices/group_add di Jellyfin qui sopra.
-  # config in named volume (come registry/animehub/solo-dm), non nel repo.
-  # network_mode: host (non bridge come Jellyfin): sotto bridge Plex vede come IP
-  # sorgente il gateway NAT di Docker, considera ogni client "remoto" e risponde
-  # "not authorized". Con host vede l'IP LAN reale, e allowedNetworks (in
-  # Preferences.xml, 192.168.3.0/24) rende la LAN senza login. Abilita anche
-  # GDM/DLNA discovery. La porta 32400 resta la stessa.
-  plex:
-    image: linuxserver/plex:latest
-    container_name: plex
-    restart: unless-stopped
-    logging: *logging
-    network_mode: host
-    environment:
-      - TZ=Europe/Rome
-      - PUID=1000
-      - PGID=1000
-      - VERSION=docker
-    volumes:
-      - plex-config:/config
-      - /mnt/nas/Seagate_Backup_Plus_Drive/Anime:/media/anime
-      - /mnt/nas/Elements/Film:/media/film
-      - /mnt/nas/Elements/Film Disney:/media/film-disney
-      - /mnt/nas/Elements/Film Horror:/media/film-horror
-      - /mnt/nas/Elements/SerieTV:/media/serietv
-
   # === PORTAINER ===
   portainer:
     image: portainer/portainer-ce
@@ -734,4 +703,3 @@ volumes:
   animehub-data:
   solo-dm-campagne:
   solo-dm-personaggi:
-  plex-config:

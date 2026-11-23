@@ -35,8 +35,7 @@ A single `docker-compose.yml` running all core services.
 
 | Category | Service | Port | Description |
 |----------|---------|------|-------------|
-| **Media** | Plex | `32400` | Media server (NAS) |
-| | Prowlarr | `9696` | Indexer manager (VPN-routed) |
+| **Media** | Prowlarr | `9696` | Indexer manager (VPN-routed) |
 | | Prowlarr Search | `8888` | Custom torrent search UI |
 | | Jackett | `9117` | Torrent indexer proxy |
 | | qBittorrent | `8099` | Torrent client (VPN-routed) |
@@ -60,7 +59,6 @@ A single `docker-compose.yml` running all core services.
 HOST (192.168.3.54)
 │
 ├── Host Network
-│   ├── Plex (32400)
 │   ├── Home Assistant (8123)
 │   └── GitHub Runner
 │
@@ -199,7 +197,7 @@ The workflow template is at `apps/templates/github-workflow.yml`.
 
 - Docker Engine + Docker Compose v2
 - NVIDIA GPU + [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html) (Jellyfin NVENC transcoding)
-- NAS/external storage mounted for media volumes (Plex)
+- NAS/external storage mounted for media volumes (Jellyfin)
 
 ## Secrets
 
