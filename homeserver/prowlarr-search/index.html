@@ -231,6 +231,28 @@ function getInfohash(magnetUrl) {
   return match ? match[1].toUpperCase() : null;
 }
 
+// SHA-1 a mano: crypto.subtle esiste solo su HTTPS/localhost, e la pagina si apre
+// da http://192.168.3.54:8888. ponytail: lunghezza a 32 bit, regge fino a 512 MB.
+const rotl = (x, n) => (x << n) | (x >>> (32 - n));
+function sha1hex(bytes) {
+  const n = bytes.length, m = new Uint32Array((((n + 8) >> 6) + 1) * 16), w = new Uint32Array(80);
+  for (let i = 0; i < n; i++) m[i >> 2] |= bytes[i] << (24 - (i & 3) * 8);
+  m[n >> 2] |= 0x80 << (24 - (n & 3) * 8);
+  m[m.length - 1] = n * 8;
+  const h = [0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0];
+  for (let i = 0; i < m.length; i += 16) {
+    for (let t = 0; t < 80; t++) w[t] = t < 16 ? m[i + t] : rotl(w[t-3] ^ w[t-8] ^ w[t-14] ^ w[t-16], 1);
+    let [a, b, c, d, e] = h;
+    for (let t = 0; t < 80; t++) {
+      const f = t < 20 ? (b & c) | (~b & d) : t < 40 || t >= 60 ? b ^ c ^ d : (b & c) | (b & d) | (c & d);
+      const k = [0x5A827999, 0x6ED9EBA1, 0x8F1BBCDC, 0xCA62C1D6][t / 20 | 0];
+      [e, d, c, b, a] = [d, c, rotl(b, 30), a, (rotl(a, 5) + f + e + k + w[t]) | 0];
+    }
+    [a, b, c, d, e].forEach((v, j) => h[j] = (h[j] + v) | 0);
+  }
+  return h.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+}
+
 // Bencode parser — extracts info dict byte range for SHA1 hashing
 function bdecodeBuf(buf) {
   const view = new Uint8Array(buf);
@@ -274,7 +296,9 @@ function bdecodeBuf(buf) {
 }
 
 async function torrentToMagnet(url) {
-  const res = await fetch(url);
+  // no-store: Prowlarr manda anche i 429 con Cache-Control di un anno
+  const res = await fetch(url, { cache: 'no-store' });
+  if (res.status === 429) throw Object.assign(new Error('429'), { retryAfter: +res.headers.get('Retry-After') || 30 });
   if (!res.ok) throw new Error('Fetch failed');
   // nginx intercepts 302 redirects and returns Location as body with X-Was-Redirect header
   if (res.headers.get('X-Was-Redirect')) {
@@ -296,19 +320,9 @@ async function torrentToMagnet(url) {
   const buf = await res.arrayBuffer();
   const { torrent, infoStart, infoEnd } = bdecodeBuf(buf);
   if (infoStart < 0) throw new Error('No info dict');
-  const hashBuf = await crypto.subtle.digest('SHA-1', new Uint8Array(buf).slice(infoStart, infoEnd));
-  const hash = Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+  const hash = sha1hex(new Uint8Array(buf).slice(infoStart, infoEnd));
   const name = typeof torrent.info?.name === 'string' ? torrent.info.name : '';
   return 'magnet:?xt=urn:btih:' + hash + (name ? '&dn=' + encodeURIComponent(name) : '');
-}
-
-async function scrapeMagnet(pageUrl) {
-  const res = await fetch('/proxy/ext/?url=' + encodeURIComponent(pageUrl));
-  if (!res.ok) throw new Error('Scrape failed');
-  const html = await res.text();
-  const m = html.match(/magnet:\?xt=urn:btih:[^"'\s<>]+/);
-  if (m) return m[0].replace(/&amp;/g, '&');
-  throw new Error('No magnet on page');
 }
 
 async function scrapeMagnetFlare(pageUrl) {
@@ -323,29 +337,32 @@ async function scrapeMagnetFlare(pageUrl) {
   throw new Error('No magnet via FlareSolverr');
 }
 
-// Auto-resolve magnets for all results missing one (3 concurrent, 1 for FlareSolverr)
+// Auto-resolve magnets for all results missing one (una coda per indexer, 1 for FlareSolverr)
 let resolveGeneration = 0;
 async function resolveAllMagnets() {
   const gen = ++resolveGeneration;
   const toResolve = rawData.filter(r => !r.magnetUrl && (r.downloadUrl || r.infoUrl));
   const needFlare = [];
 
-  // Phase 1: try Jackett proxy + direct scrape (fast, 3 concurrent)
-  for (let i = 0; i < toResolve.length; i += 3) {
-    if (gen !== resolveGeneration) return;
-    const batch = toResolve.slice(i, i + 3);
-    await Promise.all(batch.map(async (r) => {
+  // Phase 1: download via Prowlarr/Jackett, che risolvono il magnet. Una coda per indexer,
+  // tutte in parallelo: Prowlarr serve comunque un indexer alla volta, e quando un download
+  // fallisce mette in pausa l'indexer intero (429 + Retry-After, da 1 min in su). Cosi' la
+  // pausa ferma solo la sua coda. Pause oltre i 5 minuti: si passa a FlareSolverr.
+  await Promise.all(Object.values(Object.groupBy(toResolve, r => r.indexer)).map(async list => {
+    for (let i = 0; i < list.length; i++) {
+      if (gen !== resolveGeneration) return;
+      const r = list[i];
       if (r.downloadUrl) {
-        try { r.magnetUrl = await torrentToMagnet(r.downloadUrl); return; } catch {}
-      }
-      if (r.infoUrl) {
-        try { r.magnetUrl = await scrapeMagnet(r.infoUrl); return; } catch {}
+        try { r.magnetUrl = await torrentToMagnet(r.downloadUrl); renderTable(); continue; }
+        catch (e) {
+          if (e.retryAfter <= 300) { await new Promise(ok => setTimeout(ok, e.retryAfter * 1000)); i--; continue; }
+        }
       }
       if (r.infoUrl) needFlare.push(r);
       else r.magnetUrl = 'failed';
-    }));
-    if (gen === resolveGeneration) renderTable();
-  }
+    }
+  }));
+  if (gen === resolveGeneration) renderTable();
 
   // Phase 2: FlareSolverr fallback for remaining (1 at a time, slow)
   for (const r of needFlare) {
@@ -620,7 +637,8 @@ async function doSearch() {
             rawData.push(...results.map(r => ({
               title: r.title || r.sortTitle || '—', size: r.size || 0,
               seeders: r.seeders ?? -1, leechers: r.leechers ?? -1,
-              indexer: r.indexer || '—', downloadUrl: r.downloadUrl || '',
+              indexer: r.indexer || '—',
+              downloadUrl: (r.downloadUrl || '').replace(/^https?:\/\/[^/]+\/(\d+\/download\?)/, '/prowlarr-dl/$1'),
               magnetUrl: r.magnetUrl || '', infoUrl: r.infoUrl || '',
             })).filter(r => matchesQuery(r.title)));
             completed++;
