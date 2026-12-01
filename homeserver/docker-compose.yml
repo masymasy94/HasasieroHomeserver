@@ -608,7 +608,10 @@ services:
 
   # === WATCHTOWER (Auto-update) ===
   watchtower:
-    image: containrrr/watchtower
+    # containrrr è archiviato: fork mantenuto, stesse variabili ed etichette. Negozia da solo
+    # la versione dell'API docker (prima serviva DOCKER_API_VERSION=1.40). Senza TZ lo
+    # schedule è in UTC, come prima. Ritorno: image: containrrr/watchtower + quella variabile.
+    image: nickfedor/watchtower:1.24.3
     container_name: watchtower
     restart: unless-stopped
     logging: *logging
@@ -618,9 +621,6 @@ services:
       - WATCHTOWER_CLEANUP=true
       # 6 campi, il primo sono i secondi: "0 4 * * *" voleva dire ogni ora al minuto 4
       - WATCHTOWER_SCHEDULE=0 0 4 * * *
-      # The bundled docker client defaults to API 1.25; the host daemon
-      # (>=29.x) requires >=1.40 and rejects it, crash-looping the container.
-      - DOCKER_API_VERSION=1.40
 
   # === AUTOHEAL ===
   # Restarts containers labelled autoheal=true when they report unhealthy.
