@@ -337,18 +337,19 @@ async function scrapeMagnetFlare(pageUrl) {
   throw new Error('No magnet via FlareSolverr');
 }
 
-// Auto-resolve magnets for all results missing one (una coda per indexer, 1 for FlareSolverr)
-let resolveGeneration = 0;
-async function resolveAllMagnets() {
-  const gen = ++resolveGeneration;
-  const toResolve = rawData.filter(r => !r.magnetUrl && (r.downloadUrl || r.infoUrl));
-  const needFlare = [];
+// Risolve i magnet mancanti di un gruppo di risultati appena arrivato, senza aspettare le
+// altre ricerche: certi indexer di Jackett ci mettono minuti (timeout a 120 s), e finche'
+// non finivano tutte non partiva niente. doSearch incrementa resolveGeneration.
+let resolveGeneration = 0, flareChain = Promise.resolve();
+function resolveMagnets(results) {
+  const gen = resolveGeneration;
+  const toResolve = results.filter(r => !r.magnetUrl && (r.downloadUrl || r.infoUrl));
 
   // Phase 1: download via Prowlarr/Jackett, che risolvono il magnet. Una coda per indexer,
   // tutte in parallelo: Prowlarr serve comunque un indexer alla volta, e quando un download
   // fallisce mette in pausa l'indexer intero (429 + Retry-After, da 1 min in su). Cosi' la
   // pausa ferma solo la sua coda. Pause oltre i 5 minuti: si passa a FlareSolverr.
-  await Promise.all(Object.values(Object.groupBy(toResolve, r => r.indexer)).map(async list => {
+  Object.values(Object.groupBy(toResolve, r => r.indexer)).forEach(async list => {
     for (let i = 0; i < list.length; i++) {
       if (gen !== resolveGeneration) return;
       const r = list[i];
@@ -358,19 +359,15 @@ async function resolveAllMagnets() {
           if (e.retryAfter <= 300) { await new Promise(ok => setTimeout(ok, e.retryAfter * 1000)); i--; continue; }
         }
       }
-      if (r.infoUrl) needFlare.push(r);
-      else r.magnetUrl = 'failed';
+      if (!r.infoUrl) { r.magnetUrl = 'failed'; renderTable(); continue; }
+      // FlareSolverr (lento): uno alla volta per tutta la pagina, senza fermare questa coda
+      flareChain = flareChain.then(async () => {
+        if (gen !== resolveGeneration) return;
+        try { r.magnetUrl = await scrapeMagnetFlare(r.infoUrl); } catch { r.magnetUrl = 'failed'; }
+        renderTable();
+      });
     }
-  }));
-  if (gen === resolveGeneration) renderTable();
-
-  // Phase 2: FlareSolverr fallback for remaining (1 at a time, slow)
-  for (const r of needFlare) {
-    if (gen !== resolveGeneration) return;
-    try { r.magnetUrl = await scrapeMagnetFlare(r.infoUrl); }
-    catch { r.magnetUrl = 'failed'; }
-    if (gen === resolveGeneration) renderTable();
-  }
+  });
 }
 
 // Deduplicate results by infohash, keeping highest seeders and merging indexer names
@@ -611,6 +608,7 @@ async function doSearch() {
   progress.textContent = '';
   document.getElementById('results').innerHTML = '';
   rawData = [];
+  resolveGeneration++;
   lastQuery = q;
 
   const prowlarrBatchCount = selProwlarr.length > 0 ? Math.ceil(selProwlarr.length / BATCH_SIZE) : 0;
@@ -634,13 +632,15 @@ async function doSearch() {
         const batch = ids.slice(i, i + BATCH_SIZE);
         promises.push(
           searchBatch(q, batch, categories).then(results => {
-            rawData.push(...results.map(r => ({
+            const nuovi = results.map(r => ({
               title: r.title || r.sortTitle || '—', size: r.size || 0,
               seeders: r.seeders ?? -1, leechers: r.leechers ?? -1,
               indexer: r.indexer || '—',
               downloadUrl: (r.downloadUrl || '').replace(/^https?:\/\/[^/]+\/(\d+\/download\?)/, '/prowlarr-dl/$1'),
               magnetUrl: r.magnetUrl || '', infoUrl: r.infoUrl || '',
-            })).filter(r => matchesQuery(r.title)));
+            })).filter(r => matchesQuery(r.title));
+            rawData.push(...nuovi);
+            resolveMagnets(nuovi);
             completed++;
             progress.textContent = `${completed}/${totalSources} sources done — ${rawData.length} raw results`;
             renderTable();
@@ -654,7 +654,11 @@ async function doSearch() {
         const batch = selJackett.slice(i, i + BATCH_SIZE);
         promises.push(
           Promise.all(batch.map(ix => searchJackett(q, ix.id, categories))).then(batchResults => {
-            batchResults.forEach(results => rawData.push(...results.filter(r => matchesQuery(r.title))));
+            batchResults.forEach(results => {
+              const nuovi = results.filter(r => matchesQuery(r.title));
+              rawData.push(...nuovi);
+              resolveMagnets(nuovi);
+            });
             completed++;
             progress.textContent = `${completed}/${totalSources} sources done — ${rawData.length} raw results`;
             renderTable();
@@ -688,7 +692,6 @@ async function doSearch() {
     await Promise.all(promises);
     progress.textContent = '';
     updateStatus();
-    resolveAllMagnets();
   } catch (err) {
     status.className = 'error';
     status.textContent = 'Error: ' + err.message;
