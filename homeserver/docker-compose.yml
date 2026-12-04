@@ -456,7 +456,7 @@ services:
       - LLM_LOCALE_URL=http://192.168.3.108:11434
       # LLM_MODELLO e' il modello del worker LOCALE: llama-swap sceglie il modello DAL NOME,
       # quindi deve essere esatto (un refuso = salute «scaldando» per sempre).
-      - LLM_MODELLO=qwen3.8-flash-next-iq2_xs
+      - LLM_MODELLO=qwen4-35b-a3b-iq4_xs
       # Opzionale: senza, FLUX genera da anonimo (code e 429 piu' frequenti).
       - HF_TOKEN=${HF_TOKEN}
       # Illustrazioni FLUX: Cloudflare Workers AI flux-1-schnell e' il PRIMARIO
