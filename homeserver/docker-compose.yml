@@ -680,6 +680,8 @@ services:
   # network host: serve a wsdd/avahi, cioe' a farli comparire da soli in Rete su
   # Windows e nel Finder del Mac. Senza password ma solo dalla LAN (hosts allow).
   # force user = root: i file sono di masy (uid 1000) e l'ospite e' nobody.
+  # Dal 2026-12-11 (decisione di Andrea) solo il Mac (.26) e il .108 (/mnt/seagate),
+  # solo su enp3s0, solo porta 445, niente NetBIOS: un altro client va in hosts allow.
   samba:
     image: ghcr.io/servercontainers/samba:latest
     container_name: samba
@@ -689,7 +691,12 @@ services:
     environment:
       - TZ=Europe/Rome
       - SAMBA_CONF_SERVER_STRING=Hasasiero NAS
-      - SAMBA_GLOBAL_CONFIG_hosts_SPACE_allow=192.168.3.0/24 127.0.0.1
+      - NETBIOS_DISABLE=true
+      - SAMBA_GLOBAL_CONFIG_hosts_SPACE_allow=192.168.3.26 192.168.3.108 127.0.0.1
+      - SAMBA_GLOBAL_CONFIG_hosts_SPACE_deny=ALL
+      - SAMBA_GLOBAL_CONFIG_interfaces=lo enp3s0
+      - SAMBA_GLOBAL_CONFIG_bind_SPACE_interfaces_SPACE_only=yes
+      - SAMBA_GLOBAL_CONFIG_smb_SPACE_ports=445
       - SAMBA_GLOBAL_CONFIG_map_SPACE_to_SPACE_guest=Bad User
       - SAMBA_GLOBAL_CONFIG_server_SPACE_min_SPACE_protocol=SMB2
       - "SAMBA_VOLUME_CONFIG_elements=[Elements]; path=/shares/Elements; guest ok = yes; read only = no; browseable = yes; force user = root"
