@@ -26,6 +26,7 @@ NAS = ["/mnt/nas/Elements", "/mnt/nas/Seagate_Backup_Plus_Drive"]
 WEBHOOK = "http://192.168.3.54:8123/api/webhook/" + os.environ.get("SENTINELLA_WEBHOOK", "")
 SLSKD = "hasasierofy-slskd-1"
 TAILSCALE = "/host-run/tailscale/tailscaled.sock"  # /run montato intero, vedi compose
+LIB = "/host-lib"  # /usr/lib/x86_64-linux-gnu dell'host, per la versione del driver NVIDIA
 
 
 def sh(*cmd, timeout=60, **kw):
@@ -93,6 +94,14 @@ def aggiorna(conta, avvisati, problemi):
             avvisati[k] = msg
             nuovi.append(msg)
     return nuovi, risolti
+
+
+def nvidia_nuovo(caricato, file):
+    """Versione del driver NVIDIA installata se il kernel ne usa un'altra, sennò None.
+    Succede quando apt aggiorna il driver senza riavvio (2026-08-19, 2026-12-05): chi
+    ha gia' la GPU continua a girare, ma Jellyfin non riparte piu' (NVML mismatch)."""
+    v = sorted(f[16:] for f in file if f.startswith("libnvidia-ml.so.") and "." in f[16:])
+    return v[-1] if v and caricato not in v else None
 
 
 # --- riparazioni -------------------------------------------------------------
@@ -203,6 +212,16 @@ def problemi_server():
             p["tailscale"] = f"la chiave di Tailscale scade il {s['Self']['KeyExpiry'][:10]}"
     except Exception as e:  # noqa: BLE001
         p["tailscale"] = f"Tailscale non risponde ({e.__class__.__name__})"
+
+    try:
+        with open("/sys/module/nvidia/version") as f:
+            caricato = f.read().strip()
+        nuovo = nvidia_nuovo(caricato, os.listdir(LIB))
+        if nuovo:
+            p["nvidia"] = (f"driver NVIDIA aggiornato ({caricato} → {nuovo}) senza riavvio: "
+                           "serve un riavvio, sennò al prossimo restart Jellyfin non riparte")
+    except OSError:
+        pass  # modulo non caricato o cartella non montata
     return p
 
 

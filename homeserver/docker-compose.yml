@@ -17,8 +17,8 @@ networks:
 services:
   # === JELLYFIN ===
   # HW transcoding via NVENC on the NVIDIA dGPU (GTX 1650 Max-Q) through runtime: nvidia.
-  # /dev/dri/renderD129 (Intel iGPU) is kept for VAAPI fallback decode only.
-  # renderD128 is the NVIDIA dGPU — used via CUDA/NVENC, NOT via VAAPI.
+  # renderD129/card2 sono i nodi DRM della NVIDIA (01:00.0), renderD128/card1 la iGPU Intel:
+  # verifica con `ls -l /dev/dri/by-path` sull'host, vedi CLAUDE.md § Jellyfin.
   jellyfin:
     image: jellyfin/jellyfin:12.4  # pin: aggiorna a mano, non piu' :latest
     container_name: jellyfin
@@ -670,6 +670,8 @@ services:
       - /run:/host-run:ro
       - /mnt/hdd:/mnt/hdd:ro
       - /mnt/nas:/mnt/nas:ro,rslave
+      # solo per leggere la versione del driver NVIDIA installato (libnvidia-ml.so.X)
+      - /usr/lib/x86_64-linux-gnu:/host-lib:ro
     labels:
       - "com.centurylinklabs.watchtower.enable=false" # immagine locale
 

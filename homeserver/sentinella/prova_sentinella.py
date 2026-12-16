@@ -1,5 +1,5 @@
 """Prova della logica pura della sentinella: python3 prova_sentinella.py"""
-from sentinella import aggiorna, dipendenti, orfani, problemi_container
+from sentinella import aggiorna, dipendenti, nvidia_nuovo, orfani, problemi_container
 
 GLUETUN_ID = "g2"
 
@@ -111,5 +111,11 @@ s.os.path.ismount = lambda d: True
 s.giro(*stato)
 assert spinte == [E + " è tornato ma non riesco a rimontarlo (journalctl -u del suo .mount)",
                   "risolto: " + E + " è tornato ma non riesco a rimontarlo (journalctl -u del suo .mount)"], spinte
+
+# driver NVIDIA: avvisa solo se la libreria installata non e' quella del modulo caricato
+lib = ["libc.so.6", "libnvidia-ml.so.1", "libnvidia-ml.so.580.196.07"]
+assert nvidia_nuovo("580.196.07", lib) is None
+assert nvidia_nuovo("580.178.04", lib) == "580.196.07"
+assert nvidia_nuovo("580.178.04", ["libnvidia-ml.so.1"]) is None  # niente versione: niente allarme
 
 print("ok")
