@@ -241,6 +241,10 @@ services:
       - FIREWALL_OUTBOUND_SUBNETS=192.168.3.0/24
     sysctls:
       - net.ipv4.conf.all.src_valid_mark=1
+    # Finche' gluetun non scrive il suo resolv.conf (a VPN su), il DNS di Docker
+    # inoltrerebbe le query di qbittorrent & co. al resolver dell'host (FRITZ,
+    # 8.8.8.8), fuori dal tunnel. Cosi' falliscono. passteque/gluetun#3607
+    dns: 127.0.0.1
     volumes:
       - ./gluetun:/gluetun
 
@@ -611,7 +615,7 @@ services:
     # containrrr è archiviato: fork mantenuto, stesse variabili ed etichette. Negozia da solo
     # la versione dell'API docker (prima serviva DOCKER_API_VERSION=1.40). Senza TZ lo
     # schedule è in UTC, come prima. Ritorno: image: containrrr/watchtower + quella variabile.
-    image: nickfedor/watchtower:1.24.3
+    image: nickfedor/watchtower:1.25.1
     container_name: watchtower
     restart: unless-stopped
     logging: *logging
