@@ -636,8 +636,10 @@ async function doSearch() {
               title: r.title || r.sortTitle || '—', size: r.size || 0,
               seeders: r.seeders ?? -1, leechers: r.leechers ?? -1,
               indexer: r.indexer || '—',
-              downloadUrl: (r.downloadUrl || '').replace(/^https?:\/\/[^/]+\/(\d+\/download\?)/, '/prowlarr-dl/$1'),
-              magnetUrl: r.magnetUrl || '', infoUrl: r.infoUrl || '',
+              // Anche magnetUrl di Prowlarr e' un suo link /N/download (404 su :80), non un magnet:
+              // il magnet vero sta nel guid (FileMood) o lo da' resolveMagnets (Internet Archive).
+              downloadUrl: (r.magnetUrl || r.downloadUrl || '').replace(/^https?:\/\/[^/]+\/(\d+\/download\?)/, '/prowlarr-dl/$1'),
+              magnetUrl: r.guid?.startsWith('magnet:') ? r.guid : '', infoUrl: r.infoUrl || '',
             })).filter(r => matchesQuery(r.title));
             rawData.push(...nuovi);
             resolveMagnets(nuovi);
