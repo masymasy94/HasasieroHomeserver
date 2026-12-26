@@ -46,6 +46,7 @@ services:
       - ./jellyfin/cache:/cache
       - /mnt/nas/Seagate_Backup_Plus_Drive/Anime:/media/anime
       - /mnt/nas/Elements/Film:/media/film
+      - /mnt/nas/Elements/Film Radarr:/media/film-radarr  # seconda cartella della libreria Film
       - /mnt/nas/Elements/Film Disney:/media/film-disney
       - /mnt/nas/Elements/Film Horror:/media/film-horror
       - /mnt/nas/Elements/SerieTV:/media/serietv
@@ -352,6 +353,48 @@ services:
       # niente enable=false: watchtower deve ricrearlo quando aggiorna gluetun, se no resta
       # orfano. Il pull dell'immagine locale fallisce senza danni (come per audiobruh).
       - "com.centurylinklabs.watchtower.depends-on=gluetun"
+
+  # === RADARR (film: cerca, scarica, rinomina) ===
+  # Monta SOLO la sua cartella: i film vecchi (file sciolti in Elements/Film*) non li
+  # vede e non puo' toccarli. /downloads e' lo stesso path di qbittorrent, quindi non
+  # servono remote path mapping. Dischi diversi = import per copia, niente hardlink.
+  # Prowlarr e qbittorrent stanno nella netns di gluetun: si raggiungono come gluetun:9696
+  # e gluetun:8085; nel verso opposto Prowlarr chiama 192.168.3.54:7878 (il suo DNS e' AdGuard).
+  radarr:
+    image: linuxserver/radarr:latest
+    container_name: radarr
+    restart: unless-stopped
+    logging: *logging
+    networks:
+      - home-net
+    ports:
+      - "192.168.3.54:7878:7878"
+    environment:
+      - TZ=Europe/Rome
+      - PUID=1000
+      - PGID=1000
+      - RADARR__AUTH__METHOD=Forms
+      - RADARR__AUTH__REQUIRED=DisabledForLocalAddresses
+    volumes:
+      - ./radarr/config:/config
+      - "/mnt/hdd/Torrent Downloads:/downloads"
+      - /mnt/nas/Elements/Film Radarr:/film-radarr
+
+  # === SEERR (richieste dei film, login con gli utenti Jellyfin) ===
+  seerr:
+    image: ghcr.io/seerr-team/seerr:latest
+    container_name: seerr
+    init: true
+    restart: unless-stopped
+    logging: *logging
+    networks:
+      - home-net
+    ports:
+      - "192.168.3.54:5055:5055"
+    environment:
+      - TZ=Europe/Rome
+    volumes:
+      - ./seerr/config:/app/config   # gira come uid 1000
 
   # === GLANCES (System & Container Monitor) ===
   glances:
