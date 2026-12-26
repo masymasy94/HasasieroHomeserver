@@ -50,6 +50,7 @@ services:
       - /mnt/nas/Elements/Film Disney:/media/film-disney
       - /mnt/nas/Elements/Film Horror:/media/film-horror
       - /mnt/nas/Elements/SerieTV:/media/serietv
+      - /mnt/nas/Elements/SerieTV Sonarr:/media/serietv-sonarr  # seconda cartella della libreria Serie TV
     tmpfs:
       # transcodifica in RAM: primo segmento piu' veloce, zero usura SSD.
       # cap 16g: se si riempie (2-3 film transcodificati insieme) il transcode
@@ -380,7 +381,29 @@ services:
       - "/mnt/hdd/Torrent Downloads:/downloads"
       - /mnt/nas/Elements/Film Radarr:/film-radarr
 
-  # === SEERR (richieste dei film, login con gli utenti Jellyfin) ===
+  # === SONARR (serie: come Radarr, stessi vincoli) ===
+  # Monta SOLO la sua cartella: le serie vecchie (Elements/SerieTV) non le vede.
+  sonarr:
+    image: linuxserver/sonarr:latest
+    container_name: sonarr
+    restart: unless-stopped
+    logging: *logging
+    networks:
+      - home-net
+    ports:
+      - "192.168.3.54:8989:8989"
+    environment:
+      - TZ=Europe/Rome
+      - PUID=1000
+      - PGID=1000
+      - SONARR__AUTH__METHOD=Forms
+      - SONARR__AUTH__REQUIRED=DisabledForLocalAddresses
+    volumes:
+      - ./sonarr/config:/config
+      - "/mnt/hdd/Torrent Downloads:/downloads"
+      - /mnt/nas/Elements/SerieTV Sonarr:/serietv-sonarr
+
+  # === SEERR (richieste di film e serie, login con gli utenti Jellyfin) ===
   seerr:
     image: ghcr.io/seerr-team/seerr:latest
     container_name: seerr
