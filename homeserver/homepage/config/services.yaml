@@ -39,12 +39,26 @@
         server: local
         container: jellyfin
 
-    - HasasieroTV:
-        icon: mdi-television-play
-        href: http://192.168.3.54:8097
-        description: Jellyfin con l'interfaccia di Plex (casa e Tailscale)
+    - Seerr:
+        icon: seerr
+        href: http://192.168.3.54:5055
+        description: Richieste di film e serie
         server: local
-        container: hasasierotv
+        container: seerr
+
+    - Radarr:
+        icon: radarr
+        href: http://192.168.3.54:7878
+        description: Download dei film
+        server: local
+        container: radarr
+
+    - Sonarr:
+        icon: sonarr
+        href: http://192.168.3.54:8989
+        description: Download delle serie
+        server: local
+        container: sonarr
 
     - Prowlarr Search:
         icon: prowlarr
