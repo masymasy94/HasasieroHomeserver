@@ -681,7 +681,7 @@ services:
     # containrrr è archiviato: fork mantenuto, stesse variabili ed etichette. Negozia da solo
     # la versione dell'API docker (prima serviva DOCKER_API_VERSION=1.40). Senza TZ lo
     # schedule è in UTC, come prima. Ritorno: image: containrrr/watchtower + quella variabile.
-    image: nickfedor/watchtower:1.25.1
+    image: nickfedor/watchtower:1.27.0
     container_name: watchtower
     restart: unless-stopped
     logging: *logging
