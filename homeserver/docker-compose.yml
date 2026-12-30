@@ -194,6 +194,11 @@ services:
       - "192.168.3.54:9090:9000"
     environment:
       - TZ=Europe/Rome
+      # Rescan dei giochi nuovi senza riavviare. Una sola voce: lo script dell'immagine
+      # (03-update-crontabs) scrive il crontab con `>`, quindi resta solo l'ultima. Il
+      # default aveva updateDb per ultimo e il rescan non partiva mai; updateDb lo
+      # togliamo perché il titledb che scarica ha tutti i campi a null.
+      - 'NUT_API_SCHEDULES=[{"scan": "*/10 * * * *"}]'
     volumes:
       - ./nut/conf:/nut/conf
       - /home/masy/Desktop/Seagate_NAS/Giochi/SwitchGames:/games:ro
@@ -454,6 +459,7 @@ services:
       - ./qbittorrent/config:/config
       - ./qbittorrent/config/custom-cont-init.d:/custom-cont-init.d
       - "/mnt/hdd/Torrent Downloads:/downloads"
+      - /mnt/nas/Elements/reddit-gdr:/reddit   # dump Reddit (~1 TB) scaricati dal .108
     # See prowlarr healthcheck note: detects gluetun-netns orphaning.
     healthcheck:
       test: ["CMD-SHELL", "curl -s -o /dev/null --max-time 5 http://127.0.0.1:8000/v1/publicip/ip || exit 1"]
