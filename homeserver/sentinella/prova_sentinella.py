@@ -118,4 +118,26 @@ assert nvidia_nuovo("580.196.07", lib) is None
 assert nvidia_nuovo("580.178.04", lib) == "580.196.07"
 assert nvidia_nuovo("580.178.04", ["libnvidia-ml.so.1"]) is None  # niente versione: niente allarme
 
+# matterbridge acceso col ponte Matter fermo: si riavvia al 2o giro, una volta sola
+spinte.clear()
+riavvii.clear()
+s.containers = lambda: [c("matterbridge", net="host")]
+stato = (set(), {}, {})
+ponte = [False, False, True, True]  # giro 1, giro 2 + dopo il riavvio, giro 3
+s.ponte_attivo = lambda: ponte.pop(0)
+for _ in range(3):
+    s.giro(*stato)
+assert riavvii == [("docker", "restart", "matterbridge")], riavvii
+assert spinte == ["Alexa non vedeva le prese (ponte Matter fermo): ho riavviato matterbridge"], spinte
+spinte.clear()
+riavvii.clear()
+s.ponte_attivo = lambda: False  # il riavvio non basta: un avviso e niente altri riavvii
+for _ in range(4):
+    s.giro(*stato)
+assert len(riavvii) == 1 and spinte == ["il ponte Matter per Alexa è fermo: riavviato ma non riparte"], (riavvii, spinte)
+s.ponte_attivo = lambda: None  # non si sa: niente allarme
+riavvii.clear()
+s.giro(set(), {}, {})
+assert riavvii == []
+
 print("ok")

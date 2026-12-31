@@ -252,6 +252,19 @@ def slskd_scollegato(cs):
     return slskd_loggato() is False
 
 
+def ponte_attivo():
+    """Matterbridge ascolta sulla 5540/udp (15A4)? None se non si puo' sapere. Se parte
+    prima che HA sia pronto il plugin va in errore, il ponte non parte e non riprova
+    (2026-12-31), ma il suo healthcheck resta healthy."""
+    r = sh("docker", "exec", "matterbridge", "grep", "-qi", ":15A4 ", "/proc/net/udp", "/proc/net/udp6")
+    return {0: True, 1: False}.get(r.returncode)
+
+
+def ponte_fermo(cs):
+    acceso = any(c["Name"] == "/matterbridge" and c["State"]["Running"] for c in cs)
+    return acceso and ponte_attivo() is False
+
+
 # --- giro --------------------------------------------------------------------
 
 def giro(visti, conta, avvisati):
@@ -302,6 +315,19 @@ def giro(visti, conta, avvisati):
                     del problemi["slskd"]
                 else:
                     problemi["slskd"] += ": riavviato ma non si ricollega"
+
+    if ponte_fermo(cs):
+        problemi["ponte"] = "il ponte Matter per Alexa è fermo"
+        if conta.get("ponte", 0) + 1 == 2:  # al 1o giro puo' essere ancora in avvio
+            if sh("docker", "restart", "matterbridge").returncode:
+                problemi["ponte"] += " e non riesco a riavviare matterbridge"
+            else:
+                time.sleep(45)  # riparte in ~10 s
+                if ponte_attivo():
+                    fatti.append("Alexa non vedeva le prese (ponte Matter fermo): ho riavviato matterbridge")
+                    del problemi["ponte"]
+                else:
+                    problemi["ponte"] += ": riavviato ma non riparte"
 
     nuovi, risolti = aggiorna(conta, avvisati, problemi)
     righe = fatti + nuovi + [f"risolto: {m}" for m in risolti]
